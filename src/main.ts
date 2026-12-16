@@ -3,25 +3,28 @@ import { Game, UPGRADES, THEME_NAMES, type Upgrade } from './game';
 import { View, type Theme } from './view';
 import { BASE_GLYPHS, SPELLS, resolveSpell, type Glyph, type SpellId } from './spells';
 import { TEMPLATES, recognize, type Point } from './gestures';
+import { DEFAULT_HOTLIST, sanitizeHotlist, pinSpell, describeSpell, type HotSlots } from './reference';
+import { referenceHud, spellbookPanel, hotlistPicker, briefingPanel } from './panels';
 
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=`
   <div id="world" aria-label="3D arena"></div>
   <div id="vignette"></div>
   <div id="hud" class="hidden">
-    <header class="hud-top"><div class="brand"><span class="brand-mark">?</span><span>GLYPHBOUND <small>ARENA OF ECHOES</small></span></div>
+    <header class="hud-top"><div class="brand"><span class="brand-mark">&#10023;</span><span>GLYPHBOUND <small>ARENA OF ECHOES</small></span></div>
       <div class="encounter"><span class="eyebrow">ENCOUNTER</span><strong id="wave">01 / 05</strong><small id="theme"></small></div></header>
     <div id="reticle"><i></i><i></i></div>
+    <aside id="reference-hud"></aside>
     <div id="notice" role="status"></div>
-    <div id="reveal" class="hidden" role="status"></div>
     <div id="draw-layer"><canvas id="stroke"></canvas><div>DRAW GLYPH</div></div>
     <footer class="hud-bottom">
       <section class="vitals"><span class="eyebrow">VITALITY</span><strong id="hp"></strong><div class="meter"><i id="health-bar"></i></div></section>
       <section class="sequence"><span class="eyebrow">CASTING SEQUENCE</span><div id="glyphs"></div><small id="sequence-hint"></small></section>
       <section class="focus"><span class="eyebrow">FOCUS</span><strong id="focus-text"></strong><div class="meter"><i id="focus-bar"></i></div></section>
     </footer>
-    <div class="controls-strip">WASD <span>Move</span> · RMB <span>Draw</span> · LMB <span>Cast</span> · SPACE <span>Dodge</span> · Q <span>Lock</span> · ESC <span>Pause</span></div>
+    <div class="controls-strip">WASD <span>Move</span> · RMB <span>Draw</span> · LMB <span>Cast</span> · SPACE <span>Dodge</span> · Q <span>Lock</span> · <span>Hot symbols in upper left</span> · ESC <span>Pause</span></div>
   </div>
+  <div id="reveal" class="reveal-popup hidden" role="status"></div>
   <div id="screen" class="screen"></div>
   <div id="modal" class="modal hidden" role="dialog" aria-modal="true"></div>
 `;
@@ -47,7 +50,8 @@ const settings:Settings={
 };
 const storedJournal=readStore<SpellId[]>('glyphbound-journal-v1',[]);
 const journal=new Set<SpellId>((Array.isArray(storedJournal)?storedJournal:[]).filter(id=>SPELLS.some(s=>s.id===id)));
-for(const id of journal) game.learnElevated(id);
+for(const id of journal) game.learnSpell(id);
+let hotlist:HotSlots=sanitizeHotlist(readStore<unknown>('glyphbound-hotlist-v1',DEFAULT_HOTLIST),id=>game.isKnown(id));
 view.quality(settings.low);
 let audio:AudioContext|undefined;
 function sound(freq:number,duration=0.12):void {
@@ -78,27 +82,37 @@ game.onCast=spell=>{
   sound({water:440,air:620,fire:240,earth:180,cold:510,balance:740}[spell.element],0.18);
   if(!journal.has(spell.id)) {
     journal.add(spell.id);writeStore('glyphbound-journal-v1',[...journal]);
-    if(spell.elevated) {
-      const reveal=$('reveal');
-      reveal.innerHTML='<span class="eyebrow">ELEVATED GLYPH DISCOVERED</span>'+glyphIcon(spell.elevated)+'<strong>'+spell.name+'</strong><small>Draw this glyph alone to cast</small>';
-      reveal.classList.remove('hidden');clearTimeout(revealTimer);
-      revealTimer=window.setTimeout(()=>reveal.classList.add('hidden'),4000);
-    } else toast('Discovered - '+spell.name);
+    const reveal=$('reveal');
+    const glyphs=spell.parts.map(g=>'<span>'+glyphIcon(g)+cap(g)+'</span>').join('<b>+</b>');
+    const elevated=spell.elevated?'<small>New symbol · draw it alone next time</small>':'';
+    reveal.innerHTML='<span class="eyebrow">NEW SPELL DISCOVERED</span><strong>'+spell.name+'</strong>'+
+      '<div class="reveal-glyphs">'+glyphs+(spell.elevated?'<b>→</b><span>'+glyphIcon(spell.elevated)+cap(spell.elevated)+'</span>':'')+'</div>'+
+      '<p>'+describeSpell(spell)+'</p><small>'+spell.cooldown.toFixed(1)+' second cooldown · '+cap(spell.target)+' aim</small>'+elevated;
+    reveal.classList.remove('hidden');clearTimeout(revealTimer);
+    revealTimer=window.setTimeout(()=>reveal.classList.add('hidden'),5000);
   }
 };
 let lastPhase='';
 let selectedUpgrade:Upgrade|null=null, selectedTheme:Theme|null=null;
 let modalKind='';
 function closeModal():void {modal.classList.add('hidden');modalKind='';modal.innerHTML='';}
+function renderReferenceHud():void {
+  $('reference-hud').innerHTML=referenceHud(glyphIcon,hotlist);
+}
+function saveHotlist():void {
+  writeStore('glyphbound-hotlist-v1',hotlist);renderReferenceHud();
+}
 function showModal(kind:string):void {
   modalKind=kind;modal.classList.remove('hidden');
   let body='';
+  if(kind==='reference') body=spellbookPanel(glyphIcon,hotlist,id=>game.isKnown(id));
   if(kind==='help') body=`<span class="eyebrow">FIELD GUIDE</span><h2>Learn to cast</h2>
-    <p>Hold the right mouse button and move the mouse to trace one glyph. Release to add it to your sequence. Click left to cast. Combine up to three different glyphs to discover spells.</p>
+    <p>Hold the right mouse button and move the mouse to trace one glyph. Release to add it to your sequence. Click left to cast. Combine up to three glyphs, including repeats, to discover spells.</p>
     <div class="guide-glyphs">${BASE_GLYPHS.map(g=>`<div>${glyphIcon(g)}<span>${cap(g)}</span></div>`).join('')}</div>
     <p>Use WASD to move, Space to dodge and Q to lock a visible enemy for targeted spells. Backspace removes the last glyph. Drawing spends focus and briefly slows combat.</p>
     <p>Try combining elements. Water followed by cold can strengthen a slow. Fire can turn water pools into steam.</p>
-    <p class="muted">Keyboard alternative · 1-4 add the base glyphs in the order shown. Enter casts. A discovered elevated glyph can be selected with 5.</p>`;
+    <p>Between rounds, select up to three known spells to display as symbol references. Draw their glyphs to cast them.</p>
+    <p class="muted">Keyboard alternative · 1-4 add base glyphs. Enter casts. After learning Balance, press 5 to add its glyph.</p>`;
   if(kind==='journal') {
     const found=SPELLS.filter(s=>journal.has(s.id));
     body=`<span class="eyebrow">PERSONAL RECORD</span><h2>Spell journal</h2>
@@ -127,36 +141,38 @@ function requestLock():void {
     if(result && typeof result.catch==='function') void result.catch(()=>toast('Pointer lock unavailable · drag middle mouse to look'));
   } catch {toast('Pointer lock unavailable · drag middle mouse to look');}
 }
-function start():void {closeModal();game.start();requestLock();sound(360);}
+function start():void {closeModal();game.start();sound(360);}
 function renderScreen():void {
   const phase=game.phase;
   hud.classList.toggle('hidden',phase!=='playing');
   screen.classList.toggle('hidden',phase==='playing');
   if(phase!==lastPhase) {
     selectedUpgrade=null;selectedTheme=null;lastPhase=phase;
-    if(phase!=='playing') {releaseLock();$('reveal').classList.add('hidden');}
+    if(phase!=='playing') releaseLock();
   }
   if(phase==='playing') return;
+  if(phase==='briefing') {screen.innerHTML=briefingPanel(game.getBriefing(),game.encounter,THEME_NAMES[game.theme]);return;}
   if(phase==='title') {
     screen.innerHTML=`<div class="title-layout"><div class="title-panel">
-      <div class="kicker"><span>?</span> ARCANE COMBAT STUDY</div>
+      <div class="kicker"><span>&#10023;</span> ARCANE COMBAT STUDY</div>
       <h1>Glyphbound</h1><div class="subtitle">Arena of Echoes</div>
       <p>Draw the elements. Discover their combinations. Survive an arena that changes with every choice.</p>
       <button class="primary" data-action="start">Enter arena <span>&rarr;</span></button>
-      <div class="menu-links"><button class="secondary" data-action="help">Field guide</button><button class="secondary" data-action="journal">Journal</button><button class="secondary" data-action="settings">Settings</button></div>
+      <div class="menu-links"><button class="secondary" data-action="help">Field guide</button><button class="secondary" data-action="book">Spellbook</button><button class="secondary" data-action="journal">Journal</button><button class="secondary" data-action="settings">Settings</button></div>
       <div class="title-foot">DESKTOP BROWSER <span>&bull;</span> SINGLE PLAYER</div>
     </div></div>`;return;
   }
   if(phase==='paused') {
     screen.innerHTML=`<div class="panel"><span class="eyebrow">COMBAT PAUSED</span><h2>Take a breath</h2>
       <button class="primary" data-action="resume">Resume</button><div class="menu-links">
-      <button class="secondary" data-action="help">Field guide</button><button class="secondary" data-action="journal">Journal</button><button class="secondary" data-action="settings">Settings</button></div>
+      <button class="secondary" data-action="help">Field guide</button><button class="secondary" data-action="book">Spellbook</button><button class="secondary" data-action="journal">Journal</button><button class="secondary" data-action="settings">Settings</button></div>
       <button class="text-button" data-action="title">End run</button></div>`;return;
   }
   if(phase==='between') {
     screen.innerHTML=`<div class="panel wide"><span class="eyebrow">ENCOUNTER ${String(game.encounter).padStart(2,'0')} CLEARED</span><h2>Prepare for the next trial</h2>
       <p>Choose one character upgrade and the arena for encounter ${game.encounter+1}.</p>
       <h3>Character upgrade</h3><div class="cards">${game.choices.map(k=>`<button class="card ${selectedUpgrade===k?'selected':''}" data-upgrade="${k}"><strong>${UPGRADES[k].name}</strong><small>${UPGRADES[k].description}</small></button>`).join('')}</div>
+      ${hotlistPicker(hotlist,id=>game.isKnown(id))}
       <h3>Next arena</h3><div class="cards">${game.arenas.map(k=>`<button class="card ${selectedTheme===k?'selected':''}" data-theme="${k}"><strong>${THEME_NAMES[k]}</strong><small>${{frost:'Cold enemies and +15% cold damage',ember:'Fire enemies and +15% fire damage',tempest:'Air enemies and +15% air damage'}[k]}</small></button>`).join('')}</div>
       <button class="primary" data-action="next" ${selectedUpgrade&&selectedTheme?'':'disabled'}>Enter next encounter &rarr;</button></div>`;return;
   }
@@ -168,17 +184,26 @@ function renderScreen():void {
     <button class="secondary" data-action="journal">Journal</button><button class="secondary" data-action="title">Title</button></div></div>`;
 }
 game.onChange=()=>{if(game.phase!==lastPhase)renderScreen();};
+document.addEventListener('change',event=>{
+  const select=(event.target as HTMLElement).closest<HTMLSelectElement>('select[data-hot-slot]');
+  if(!select)return;
+  const id=(select.value||null) as SpellId|null, slot=Number(select.dataset.hotSlot);
+  if(id && !game.isKnown(id))return;
+  hotlist=pinSpell(hotlist,slot,id);saveHotlist();
+  document.querySelectorAll<HTMLSelectElement>('select[data-hot-slot]').forEach((el,i)=>{el.value=hotlist[i]||'';});
+});
 document.addEventListener('click',event=>{
   const el=(event.target as HTMLElement).closest<HTMLElement>('button');if(!el)return;
   if(el.dataset.upgrade) {selectedUpgrade=el.dataset.upgrade as Upgrade;renderScreen();return;}
   if(el.dataset.theme) {selectedTheme=el.dataset.theme as Theme;renderScreen();return;}
   const action=el.dataset.action;if(!action)return;
   if(action==='close')closeModal();
+  else if(action==='ready') {game.beginEncounter();requestLock();sound(360);}
   else if(action==='help'||action==='journal'||action==='settings')showModal(action);
   else if(action==='start')start();
   else if(action==='resume') {closeModal();game.resume();requestLock();}
   else if(action==='title') {closeModal();game.abandon();renderScreen();}
-  else if(action==='next'&&selectedUpgrade&&selectedTheme) {game.choose(selectedUpgrade,selectedTheme);requestLock();}
+  else if(action==='next'&&selectedUpgrade&&selectedTheme) {game.choose(selectedUpgrade,selectedTheme);}
 });
 let stroke:Point[]=[];let drawing=false;let hadLock=false;let lookDrag=false;
 const canvas=$<HTMLCanvasElement>('stroke'),ctx=canvas.getContext('2d')!;
@@ -224,7 +249,8 @@ document.addEventListener('mouseup',e=>{
   }
 });
 document.addEventListener('keydown',e=>{
-  if(e.code==='Escape' && modalKind) {closeModal();return;}
+  if(e.code==='Escape' && modalKind) {e.preventDefault();closeModal();return;}
+  
   if(game.phase!=='playing')return;
   if(['Space','Backspace','Enter','KeyQ','KeyW','KeyA','KeyS','KeyD'].includes(e.code))e.preventDefault();
   game.keys.add(e.code);if(e.repeat)return;
@@ -256,11 +282,11 @@ function updateHud():void {
   $('focus-bar').style.width=game.slowBudget/1.5*100+'%';
   $('glyphs').innerHTML=Array.from({length:3},(_,i)=>game.sequence[i]?`<span class="glyph-slot filled">${glyphIcon(game.sequence[i])}</span>`:'<span class="glyph-slot">&middot;</span>').join('');
   const spell=resolveSpell(game.sequence);
-  $('sequence-hint').textContent=spell&&journal.has(spell.id)?`${spell.name}${(game.cooldowns.get(spell.id)||0)>0?' · cooldown '+game.cooldowns.get(spell.id)!.toFixed(1)+'s':''}`:
+  $('sequence-hint').textContent=spell&&game.isKnown(spell.id)?`${spell.name}${(game.cooldowns.get(spell.id)||0)>0?' · cooldown '+game.cooldowns.get(spell.id)!.toFixed(1)+'s':''}`:
     game.sequence.length?'Click to cast · Backspace to edit':'Draw a glyph to begin';
   $('reticle').classList.toggle('locked',game.lockId!==null);
 }
-renderScreen();
+renderReferenceHud();renderScreen();
 let previous=performance.now(),accumulator=0,hudClock=0;
 const STEP=1/120;
 function frame(now:number):void {

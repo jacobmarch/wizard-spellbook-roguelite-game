@@ -1,10 +1,10 @@
 export type Glyph = 'water' | 'air' | 'fire' | 'earth' | 'balance';
 export type Element = 'water' | 'air' | 'fire' | 'earth' | 'cold' | 'balance';
-export type SpellId = 'water' | 'air' | 'fire' | 'earth' | 'mist' | 'steam' | 'flame' | 'ward' | 'balance';
+export type SpellId = 'water' | 'air' | 'fire' | 'earth' | 'mist' | 'steam' | 'flame' | 'ward' | 'balance' | 'fireball' | 'torrent' | 'cyclone' | 'bulwark' | 'inferno';
 export type TargetMode = 'reticle' | 'self' | 'ground' | 'lock';
 export interface Spell {
   id: SpellId; name: string; parts: Glyph[]; element: Element; target: TargetMode;
-  cooldown: number; damage: number; radius: number; effect: 'projectile' | 'push' | 'shield' | 'field' | 'burst';
+  cooldown: number; damage: number; radius: number; effect: 'projectile' | 'explosive' | 'push' | 'shield' | 'field' | 'burst';
   status?: 'wet' | 'chill' | 'burn'; elevated?: Glyph;
 }
 export const SPELLS: Spell[] = [
@@ -16,6 +16,11 @@ export const SPELLS: Spell[] = [
   {id:'steam', name:'Steam Burst', parts:['water','fire'], element:'water', target:'self', cooldown:3, damage:38, radius:5, effect:'burst'},
   {id:'flame', name:'Traveling Flame', parts:['fire','air'], element:'fire', target:'lock', cooldown:3.5, damage:42, radius:0.5, effect:'projectile', status:'burn'},
   {id:'ward', name:'Tidal Ward', parts:['water','earth'], element:'earth', target:'ground', cooldown:6, damage:16, radius:4, effect:'field', status:'wet'},
+  {id:'fireball', name:'Fireball', parts:['fire','fire'], element:'fire', target:'reticle', cooldown:3.2, damage:48, radius:3, effect:'explosive', status:'burn'},
+  {id:'torrent', name:'Torrent', parts:['water','water'], element:'water', target:'reticle', cooldown:2.5, damage:36, radius:0.5, effect:'projectile', status:'wet'},
+  {id:'cyclone', name:'Cyclone', parts:['air','air'], element:'air', target:'self', cooldown:4, damage:24, radius:6, effect:'push'},
+  {id:'bulwark', name:'Bulwark', parts:['earth','earth'], element:'earth', target:'self', cooldown:8, damage:0, radius:3, effect:'shield'},
+  {id:'inferno', name:'Inferno', parts:['fire','fire','fire'], element:'fire', target:'ground', cooldown:9, damage:52, radius:5, effect:'field', status:'burn'},
   {id:'balance', name:'Balance', parts:['water','air','fire'], element:'balance', target:'ground', cooldown:7, damage:55, radius:5, effect:'field', status:'chill', elevated:'balance'}
 ];
 export const BASE_GLYPHS: Glyph[] = ['water','air','fire','earth'];
@@ -25,7 +30,7 @@ const recipes = new Map(SPELLS.map(s => [recipeKey(s.parts), s]));
 const elevated = new Map(SPELLS.filter(s => s.elevated).map(s => [s.elevated!, s]));
 export function resolveSpell(parts: readonly Glyph[]): Spell | undefined {
   if (parts.length === 1 && elevated.has(parts[0])) return elevated.get(parts[0]);
-  if (!parts.length || parts.length > 3 || parts.includes('balance') || new Set(parts).size !== parts.length) return undefined;
+  if (!parts.length || parts.length > 3 || parts.includes('balance')) return undefined;
   return recipes.get(recipeKey(parts));
 }
 export type Status = 'wet' | 'chill' | 'burn';

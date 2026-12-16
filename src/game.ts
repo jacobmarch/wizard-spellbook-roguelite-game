@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { groupBriefing, type BriefingEntry } from './briefing';
 import { View, PILLARS, POOLS, ARENA_RADIUS, COLORS, type EnemyKind, type Theme } from './view';
 import { resolveSpell, interact, SPELLS, type Glyph, type Spell, type Status, type Element, type SpellId } from './spells';
-export type Phase = 'title' | 'playing' | 'between' | 'dead' | 'victory' | 'paused';
+export type Phase = 'title' | 'briefing' | 'playing' | 'between' | 'dead' | 'victory' | 'paused';
 export type Upgrade = 'vitality' | 'recovery' | 'focus' | 'water' | 'fire' | 'earth';
 export const UPGRADES: Record<Upgrade,{name:string; description:string}> = {
   vitality:{name:'Vitality',description:'+20 maximum health and restore 20 health.'},
@@ -48,6 +49,7 @@ export class Game {
   private fields:Field[]=[]; private visuals:Visual[]=[];
   private readonly globalDelay=0.32;
   private readonly knownElevated=new Set<SpellId>();
+  private readonly knownSpells=new Set<SpellId>(SPELLS.filter(s=>s.parts.length===1).map(s=>s.id));
   private readonly previousPos=v(0,7);
   private readonly previousEnemies=new Map<number,THREE.Vector3>();
   private castDelay=0; private dodgeLeft=0; private dodgeCd=0; private shield=0;
@@ -68,11 +70,21 @@ export class Game {
     this.hp=100; this.maxHp=100; this.encounter=1; this.theme='frost'; this.upgrades.clear();
     this.elapsed=0; this.totalDamage=0; this.casts=0; this.yaw=0; this.pitch=-0.12;
     this.cooldowns.clear(); this.castDelay=0; this.dodgeCd=0; this.dodgeLeft=0; this.shield=0;
-    this.phase='playing'; this.previous='playing'; this.resetInput(); this.spawnEncounter();
+    this.phase='briefing'; this.previous='playing'; this.resetInput(); this.spawnEncounter();
     this.onChange();
   }
-  learnElevated(id:SpellId):void {
-    if(SPELLS.some(s=>s.id===id && s.elevated)) this.knownElevated.add(id);
+  learnSpell(id:SpellId):void {
+    const spell=SPELLS.find(s=>s.id===id);
+    if(!spell)return;
+    this.knownSpells.add(id);
+    if(spell.elevated)this.knownElevated.add(id);
+  }
+  learnElevated(id:SpellId):void {this.learnSpell(id);}
+  isKnown(id:SpellId):boolean {return this.knownSpells.has(id);}
+  getBriefing():BriefingEntry[] {return groupBriefing(this.enemies);}
+  beginEncounter():void {
+    if(this.phase!=='briefing')return;
+    this.resetInput();this.phase='playing';this.onChange();
   }
   abandon():void {this.clearWorld();this.resetInput();this.phase='title';this.onChange();}
   resetInput():void { this.keys.clear(); this.drawing=false; this.sequence=[]; this.lockId=null; }
@@ -127,7 +139,7 @@ export class Game {
     this.upgrades.set(upgrade,(this.upgrades.get(upgrade)||0)+1);
     if(upgrade==='vitality') {this.maxHp+=20;this.hp=Math.min(this.maxHp,this.hp+20);}
     if(upgrade==='earth') this.hp=Math.min(this.maxHp,this.hp+10);
-    this.theme=theme;this.encounter++;this.phase='playing';this.resetInput();this.spawnEncounter();this.onChange();
+    this.theme=theme;this.encounter++;this.phase='briefing';this.resetInput();this.spawnEncounter();this.onChange();
   }
   private finishEncounter():void {
     this.resetInput(); this.clearWorld();
@@ -155,10 +167,14 @@ export class Game {
   cast(aim:THREE.Vector3):void {
     if(this.phase!=='playing' || this.castDelay>0 || !this.sequence.length) return;
     const spell=resolveSpell(this.sequence);
-    if(!spell) {this.onMessage('No spell for this combination ? edit or clear');return;}
+    if(!spell) {this.onMessage('No spell for this combination - edit or clear');return;}
     if(spell.elevated && this.sequence.length===1 && !this.knownElevated.has(spell.id)) {
-      this.onMessage('Unknown glyph · cast its base combination first');return;
+      this.onMessage('Unknown glyph - cast its base combination first');return;
     }
+    this.executeSpell(spell,aim,true);
+  }
+  private executeSpell(spell:Spell,aim:THREE.Vector3,clearSequence:boolean):void {
+    if(this.phase!=='playing' || this.castDelay>0)return;
     const remaining=this.cooldowns.get(spell.id)||0;
     if(remaining>0) {this.onMessage(spell.name+' is cooling down');return;}
     let target=aim.clone();
@@ -168,15 +184,16 @@ export class Game {
       target=e.pos.clone();
     }
     this.cooldowns.set(spell.id,spell.cooldown);this.castDelay=this.globalDelay;this.casts++;
-    if(spell.elevated) this.learnElevated(spell.id);
-    this.sequence=[];this.onCast(spell);this.onMessage(spell.name);
-    if(spell.effect==='projectile') {
+    this.learnSpell(spell.id);
+    if(clearSequence)this.sequence=[];
+    this.onCast(spell);this.onMessage(spell.name);
+    if(spell.effect==='projectile' || spell.effect==='explosive') {
       const dir=target.clone().sub(this.pos);dir.y=0;
       if(dir.lengthSq()<0.01) dir.set(-Math.sin(this.yaw),0,-Math.cos(this.yaw));
       dir.normalize();this.projectiles.push({pos:this.pos.clone(),dir,mesh:this.view.makeProjectile(spell.element),ttl:2,
         enemy:false,spell,damage:spell.damage,speed:17});
     } else if(spell.effect==='shield') {
-      this.shield=3*Math.pow(1.25,this.upgrades.get('earth')||0);this.visual(this.pos,2,COLORS.earth);
+      this.shield=(spell.id==='bulwark'?5:3)*Math.pow(1.25,this.upgrades.get('earth')||0);this.visual(this.pos,2,COLORS.earth);
     } else if(spell.effect==='field') {
       if(distance(target,this.pos)>13) target.sub(this.pos).normalize().multiplyScalar(13).add(this.pos);
       target.y=0;
@@ -192,6 +209,10 @@ export class Game {
       }
     }
     this.onChange();
+  }
+  private explode(pos:THREE.Vector3,spell:Spell):void {
+    this.visual(pos,spell.radius,COLORS[spell.element]);
+    for(const e of this.enemies) if(e.hp>0 && distance(e.pos,pos)<=spell.radius)this.hit(e,spell);
   }
   private hit(e:Enemy,spell:Spell,scale=1):void {
     const result=interact(spell,[e.trait],[...e.statuses.keys()],scale);
@@ -324,7 +345,10 @@ export class Game {
     for(const p of this.projectiles) {
       const old=p.pos.clone();p.pos.addScaledVector(p.dir,p.speed*dt);p.ttl-=dt;
       if(Math.hypot(p.pos.x,p.pos.z)>ARENA_RADIUS || PILLARS.some(o=>segmentDistance(v(o.x,o.z),old,p.pos)<o.r)) p.ttl=0;
-      if(p.ttl<=0) continue;
+      if(p.ttl<=0) {
+        if(!p.enemy && p.spell?.effect==='explosive')this.explode(old,p.spell);
+        continue;
+      }
       if(!p.enemy && p.spell?.element==='fire' && POOLS.some(o=>segmentDistance(v(o.x,o.z),old,p.pos)<o.r)) {
         const steam=SPELLS.find(s=>s.id==='steam')!;
         const mesh=this.view.addRing(3,0xaddfff);mesh.position.set(p.pos.x,0.07,p.pos.z);
@@ -335,7 +359,9 @@ export class Game {
         if(segmentDistance(this.pos,old,p.pos)<0.65) {this.hurt(p.damage);p.ttl=0;}
       } else if(p.spell) {
         for(const e of this.enemies) if(e.hp>0 && segmentDistance(e.pos,old,p.pos)<(e.kind==='boss'?1.15:0.75)) {
-          this.hit(e,p.spell);p.ttl=0;this.visual(p.pos,1.1,COLORS[p.spell.element]);break;
+          if(p.spell.effect==='explosive')this.explode(p.pos,p.spell);
+          else {this.hit(e,p.spell);this.visual(p.pos,1.1,COLORS[p.spell.element]);}
+          p.ttl=0;break;
         }
       }
       if(this.phase!=='playing') return;

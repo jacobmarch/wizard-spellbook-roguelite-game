@@ -16,6 +16,15 @@ A single-player, third-person tactical arena roguelite in which the player learn
 - Low-poly fantasy visuals. Use reticle aiming or target lock according to the spell.
 - Prioritize responsiveness and smooth frame delivery. Target 60 FPS on baseline hardware, with 120 FPS or more on capable hardware.
 
+## Playtest feedback and next implementation
+
+- Allow repeated base glyphs in a sequence of up to three. Fire + Fire creates Fireball, an aimed projectile that explodes on impact. Other authored combinations remain deterministic and order independent.
+- Show the base glyph shapes and names during combat. Provide a reference panel with known spell recipes and cooldowns. Hide undiscovered combinations and elevated symbols until learned.
+- Let players select up to three known spells between encounters for an on-screen symbol reference. Hotlist entries only help recall a glyph sequence. They never trigger a cast. Draw the sequence to cast it.
+- Show a brief discovery popup after each newly learned spell, including its glyph combination and effect. Present an enemy briefing before every encounter, including the first and boss rounds. Describe the actual enemy types, elemental traits, attacks, and useful responses. Combat begins after the player confirms readiness.
+- Keep the briefing paused and preserve the selected arena and upgrade. Resume mouse capture from the ready button.
+- Verify repeat recipes, shared cooldowns, hotlist persistence, enemy previews and round start transitions in automated tests and a production browser smoke test.
+
 ## Core loop
 
 1. Start a fresh run with basic character stats and access to the base glyphs.
@@ -35,7 +44,7 @@ The following are implementation defaults to test, with room to refine the rules
 
 - Start with four base glyphs representing Water, Air, Fire and Earth. Give each a distinct, easy-to-draw shape and visible name in a short tutorial.
 - Capture one continuous stroke per glyph. Releasing the draw button adds the recognized glyph to a visible sequence. A separate cast action commits the sequence.
-- Allow one to three base glyphs per cast initially. Two-glyph recipes and selected three-glyph recipes are authored explicitly. Repeated glyphs and unsupported combinations give clear feedback and allow editing.
+- Allow one to three base glyphs per cast initially. Two-glyph recipes and selected three-glyph recipes are authored explicitly. Repeated glyphs are valid inputs. Unsupported combinations give clear feedback and allow editing.
 - Treat ingredient order as interchangeable in the MVP. Store a canonical recipe ID so reordering cannot bypass cooldowns. Evaluate order-sensitive recipes only after testing.
 - A recipe defines its effect, cooldown, targeting mode and visual feedback. Not every possible combination needs a recipe. Start with a small authored set.
 - Water + Air + Fire can produce Balance. On the first successful cast of that base recipe, reveal the Balance glyph with an animation and a journal entry. Casting the Balance glyph alone invokes the same recipe.
@@ -55,11 +64,16 @@ Use distinct effects to make experimentation useful. These are proposed starting
 | Earth | Brief protective barrier | Self |
 | Water + Air | Chilling mist that slows enemies | Ground area |
 | Water + Fire | Steam burst | Self-centered |
-| Fire + Air | Traveling flame burst | Reticle |
-| Earth + Water | Temporary defensive field | Ground area |
+| Fire + Air | Traveling flame burst | Target lock |
+| Earth + Water | Tidal Ward, a damaging field that applies Wet | Ground area |
+| Fire + Fire | Fireball, an explosive projectile | Reticle |
+| Water + Water | Torrent, a stronger water projectile | Reticle |
+| Air + Air | Cyclone, a wider push | Self-centered |
+| Earth + Earth | Bulwark, a longer protective barrier | Self |
+| Fire + Fire + Fire | Inferno, a burning field | Ground area |
 | Water + Air + Fire | Balance field with a short control effect | Ground area |
 
-Add one or two additional pair recipes only if needed for tactical variety. Define the exact effects and numbers in data before implementing each recipe. Keep the initial list out of the in-game discovery UI.
+Keep undiscovered recipes out of the in-game reference. Define effects and balance values in spell data.
 
 ## Deterministic spell rules and interactions
 
@@ -93,7 +107,7 @@ Encounter selection may use seeded randomness to choose the world state. Recipe 
 
 While drawing, freeze camera rotation and show the virtual stroke. Hold-to-draw uses pointer lock deltas accumulated on a virtual canvas. Prevent the browser context menu during play. Cast toward the reticle or locked target captured when casting begins. Clear the sequence on a successful cast, cancellation, or pause. Reject unknown glyphs with visible feedback. Show the resulting spell name for previously known recipes. For unknown recipes, allow a cast attempt with a brief failure message and no cooldown.
 
-A separate cast key should be available for accessibility. A journal can show the player's discovered glyphs for reference. An optional keyboard selection mode can enter known base glyphs for testing and accessibility, while using identical spell rules.
+Enter casts the sequence as a keyboard alternative. Hotlist entries are visual mnemonics only. They have no casting input. A journal can show the player's discovered glyphs for reference. An optional keyboard selection mode can enter known base glyphs for testing and accessibility, while using identical spell rules.
 
 Implement recognition independently of the scene. Filter jitter, reject short strokes, resample to a fixed point count, center and scale while preserving aspect ratio, and compare with templates. Support plausible start points and drawing directions. Reject ambiguous matches. Record per-glyph accuracy, false acceptance and recognition time from actual samples. Tune thresholds using those samples.
 

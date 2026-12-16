@@ -29,7 +29,7 @@ Open the URL printed by Vite in a desktop browser. WebGL and hardware accelerati
 | 5 | Add Balance after discovering it |
 | Enter | Cast the sequence |
 
-If pointer lock is unavailable, hold the middle mouse button to look. Right mouse still draws and left mouse casts. The field guide on the title screen shows the base glyph shapes. Up to three base glyphs can be combined. Casting a qualifying combination reveals its elevated glyph. The local journal records discoveries and can be opened from the title or pause screen.
+If pointer lock is unavailable, hold the middle mouse button to look. Right mouse still draws and left mouse casts. The field guide on the title screen shows the base glyph shapes. Up to three base glyphs can be combined, including repeated elements. For example, Fire + Fire creates Fireball. Between rounds, select up to three known spells for the on-screen hot symbol reference. Hot symbols are visual reminders only. Draw their glyphs to cast the spell. The in-combat reference shows base glyphs and your selected hot symbols. Each encounter begins with a briefing of the actual enemies, their attacks, traits and suggested responses. The hot symbol reference appears in combat with your base glyphs and selected spells. After each first spell discovery, a popup shows its recipe and effect. Casting a qualifying combination reveals its elevated glyph. The local journal records discoveries and can be opened from the title or pause screen.
 
 ## Build and host
 
@@ -50,7 +50,8 @@ Tests cover spell resolution, interactions, glyph recognition, cooldowns and run
 
 ## Game rules
 
-- Recipes are fixed and independent of glyph order. Unsupported or repeated combinations fail without consuming a cooldown.
+- The hot symbols never cast spells. They are selected between rounds and must be drawn to cast.
+- Recipes are fixed and independent of glyph order. Repeated elements are valid. Unsupported combinations fail without consuming a cooldown.
 - Elevated forms share the same effect and cooldown as their base forms. Cast the base combination once to reveal its elevated glyph. Knowledge is stored locally when browser storage is available.
 - Elemental traits, statuses, upgrades and arena affinities modify effects. Water and cold can combine through Wet, and fire projectiles can create steam when they cross water pools.
 - Drawing spends a shared slow-time budget. Cooldowns and movement run on simulation time. Slow-time recharge uses real playing time.
@@ -60,6 +61,7 @@ Tests cover spell resolution, interactions, glyph recognition, cooldowns and run
 
 - `src/spells.ts` contains the spell recipes and interaction rules.
 - `src/gestures.ts` contains templates and the standalone recognizer.
+- `src/reference.ts`, `src/panels.ts` and `src/briefing.ts` support the spellbook, hotlist and enemy briefings.
 - `src/game.ts` owns simulation, combat, run progression and discoveries.
 - `src/view.ts` builds the Three.js arena and camera.
 - `src/main.ts` connects input, menus, audio and the render loop.

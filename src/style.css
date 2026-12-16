@@ -39,7 +39,54 @@ p{line-height:1.6;color:#becce0}.title-panel p{font-size:clamp(16px,1.35vw,22px)
 @media(max-width:800px){.hud-top,.hud-bottom{left:12px;right:12px}.vitals,.focus{width:145px}.sequence{min-width:155px}.hud-bottom{gap:6px}.controls-strip{font-size:9px}.title-layout{padding:35px}.panel.wide{padding:22px}.cards{gap:5px}.card{padding:9px}.title-foot{margin-top:25px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
+ .reveal-popup{position:fixed!important;top:18%!important;left:50%!important;right:auto!important;bottom:auto!important;transform:translateX(-50%)!important;width:min(430px,calc(100vw - 32px));padding:16px 24px}
 #reveal{position:absolute;top:24%;left:50%;transform:translateX(-50%);display:flex;align-items:center;flex-direction:column;gap:4px;padding:16px 32px;border:1px solid #b7a0ff;border-radius:12px;background:linear-gradient(145deg,#292746ed,#161c36ed);box-shadow:0 0 38px #886aff55;color:#e7c6ff;animation:reveal-in .35s ease-out}
 #reveal .glyph-icon{width:52px;height:52px;filter:drop-shadow(0 0 7px #b693ff)}#reveal strong{font:500 25px Georgia,serif}#reveal small{color:#c5bee2;font-size:12px}
 @keyframes reveal-in{from{opacity:0;transform:translate(-50%,8px) scale(.95)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
 @media(prefers-reduced-motion:reduce){#reveal{animation:none}}
+
+/* In-combat reference and spellbook */
+.reference-hud{position:absolute;top:94px;left:28px;width:202px;padding:13px;background:rgba(17,27,46,.83);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(8px)}
+.hud-glyph-list{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;margin:5px 0 13px;color:var(--accent)}
+.hud-glyph-list>div{display:flex;align-items:center;flex-direction:column;gap:2px;font-size:10px;color:#b7cce5}
+.hud-glyph-list .glyph-icon{width:27px;height:27px;color:var(--accent)}
+.hud-hotlist{margin-top:5px}.hot-row{display:flex;align-items:center;gap:7px;min-height:37px;border-top:1px solid rgba(164,195,229,.12);font-size:13px;font-weight:600}
+kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 4px;border:1px solid #637b99;border-radius:4px;background:#253650;color:#dcecff;font:600 12px system-ui}
+.hot-row>span{flex:1}.hot-row small{color:var(--accent);font-size:10px}.hot-glyphs{display:flex;align-items:center;gap:1px;color:#9acbea}
+.hot-glyphs .glyph-icon{width:17px;height:17px}.hot-glyphs b{font-size:10px}
+.book-prompt{display:block;border-top:1px solid var(--line);padding-top:8px;color:var(--muted);font-size:10px}
+.modal-panel:has(.spell-reference-list){width:min(760px,calc(100vw - 48px))}
+.modal-panel h3{font-size:14px;color:var(--gold);margin:18px 0 9px}
+.book-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.book-slots>div{display:flex;align-items:center;gap:7px;padding:9px;background:#1b2b43;border:1px solid var(--line);border-radius:7px}
+.book-slots strong{flex:1;font-size:13px}.small-button{border:1px solid var(--line);border-radius:5px;background:#253852;padding:5px 9px;font-size:12px}
+.small-button:hover,.small-button.pinned{border-color:var(--accent);background:#315472}.small-button:disabled{opacity:.35}
+.spell-reference-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;max-height:46vh;overflow:auto;margin-bottom:18px;padding-right:4px}
+.spell-entry,.briefing-card{background:rgba(28,43,65,.82);border:1px solid var(--line);border-radius:9px;padding:13px}
+.spell-entry-head,.briefing-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.spell-entry-head span,.briefing-card small{color:var(--muted);font-size:11px}
+.recipe-glyphs{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:7px 0;color:var(--accent);font-size:12px}
+.recipe-glyphs span{display:inline-flex;align-items:center;gap:3px}.recipe-glyphs .glyph-icon{width:22px;height:22px}
+.spell-entry p{font-size:13px;margin:5px 0 10px;line-height:1.4}.pin-actions{display:flex;gap:5px;flex-wrap:wrap}
+.briefing-panel{max-height:90vh;overflow:auto}.briefing-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.briefing-card p{margin:8px 0;font-size:14px;line-height:1.45}.briefing-card .response{color:#b2dded}.response b{color:var(--gold);margin-right:4px}
+.trait-badge{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;border:1px solid currentColor;border-radius:12px;padding:4px 8px;color:var(--accent)}
+.trait-badge.fire{color:#ff9b78}.trait-badge.cold,.trait-badge.water{color:#83cfff}.trait-badge.air{color:#9ee9c6}.trait-badge.earth{color:#dbb37d}
+@media(max-height:650px){.reference-hud{top:76px;left:12px;padding:8px;width:175px}.hot-row{min-height:28px}.hud-glyph-list{margin-bottom:6px}}
+@media(max-width:800px){.reference-hud{left:12px;width:175px}.book-slots{grid-template-columns:1fr}.spell-reference-list,.briefing-list{grid-template-columns:1fr}}
+
+/* Round planning: choose mnemonic spell symbols before entering the next arena. */
+.hotlist-config{margin:18px 0 4px;padding:13px 15px;background:rgba(20,32,51,.8);border:1px solid var(--line);border-radius:9px}
+.hotlist-config h3{margin:0 0 4px!important}.hotlist-config>p{font-size:13px;margin:0 0 10px;color:#b7c9df}
+.hotlist-editor{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.hotlist-editor label{margin:0!important;font-size:12px;color:#c7d6ea}
+.hotlist-editor select{display:block;width:100%;margin-top:5px;padding:9px 25px 9px 10px;background:#172840;color:#e6efff;border:1px solid #516681;border-radius:6px;font:inherit;font-size:13px}
+.hotlist-editor select option{background:#172840;color:#e6efff}
+.hot-index{min-width:23px;text-align:center;color:#d7bc88;font:600 11px system-ui}
+.hot-row>span{flex:1}
+.reveal-popup{z-index:4;pointer-events:none}
+.reveal-glyphs{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px;margin:4px 0 7px;color:var(--accent);font-size:14px}
+.reveal-glyphs span{display:inline-flex;align-items:center;gap:4px}.reveal-glyphs .glyph-icon{width:28px;height:28px}
+#reveal p{margin:3px 0 7px;color:#dde8f6;font-size:14px;text-align:center}
+#reveal small{color:#c3d0e3;text-align:center}
+.panel.wide{max-height:92vh;overflow-y:auto}

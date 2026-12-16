@@ -7,9 +7,15 @@ describe('deterministic spell grammar',()=>{
     expect(resolveSpell(['fire','water','air'])).toBe(expected);
     expect(resolveSpell(['balance'])).toBe(expected);
   });
-  it('rejects empty, repeated, unknown and mixed elevated inputs',()=>{
-    for(const parts of [[],['water','water'],['earth','fire'],['balance','water']] as Glyph[][])
+  it('rejects empty, unsupported and mixed elevated inputs',()=>{
+    for(const parts of [[],['water','water','water'],['earth','fire'],['balance','water']] as Glyph[][])
       expect(resolveSpell(parts)).toBeUndefined();
+  });
+  it('resolves repeated elements and preserves their multiplicity',()=>{
+    expect(resolveSpell(['fire','fire'])?.id).toBe('fireball');
+    expect(resolveSpell(['fire','fire','fire'])?.id).toBe('inferno');
+    expect(resolveSpell(['water','water'])?.id).toBe('torrent');
+    expect(resolveSpell(['fire'])?.id).toBe('fire');
   });
   it('has unique recipe keys and IDs',()=>{
     expect(new Set(SPELLS.map(s=>s.id)).size).toBe(SPELLS.length);
